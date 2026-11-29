@@ -96,7 +96,7 @@ function getArgumentDefinition(token: string, stringArgumentPlaceholders: String
     // Check whether the token is a placeholder (e.g. @@0@@) representing a string literal.
     if (token.match(/^@@\d+@@$/g)) {
         return {
-            value: stringArgumentPlaceholders[token].replace('\\"', '"'),
+            value: stringArgumentPlaceholders[token].replace(/\\"/g, '"'),
             type: "string"
         };
     }

@@ -1,7 +1,17 @@
 import { assert } from "chai";
 
-import { RootNodeDefinition } from "../../src/BehaviourTreeDefinition";
+import { NodeArgument, RootNodeDefinition } from "../../src/BehaviourTreeDefinition";
 import { convertMDSLToJSON } from "../../src/mdsl/MDSLDefinitionParser";
+
+/**
+ * Creates the JSON definition expected for a tree where the child of the root node is a single action node.
+ * @param call The name of the action function.
+ * @param args The arguments of the action function.
+ * @returns The expected JSON definition.
+ */
+const createActionDefinition = (call: string, args: NodeArgument[] = []): RootNodeDefinition[] => [
+    { type: "root", child: { type: "action", call, args } }
+];
 
 describe("The MDSLDefinitionParser class has a convertMDSLToJSON function which takes a string MDSL definition and", () => {
     describe("errors when", () => {
@@ -41,6 +51,29 @@ describe("The MDSLDefinitionParser class has a convertMDSLToJSON function which 
                 Error,
                 "a decorator node must only have a single child node"
             );
+        });
+
+        it("a comment is not terminated", () => {
+            const mdslDefinition = "root { action [Say] } /* this comment never ends";
+
+            assert.throws(() => convertMDSLToJSON(mdslDefinition), Error, "unexpected token: /*");
+        });
+
+        describe("a string argument is not terminated", () => {
+            it("and the definition has no comments", () => {
+                const mdslDefinition = `root { action [Say, "hello] }`;
+
+                assert.throws(() => convertMDSLToJSON(mdslDefinition), Error, "unterminated string literal");
+            });
+
+            it("and a later comment contains a double quote", () => {
+                const mdslDefinition = `
+                    root { action [Say, "hello] }
+                    /* he said "hi" */
+                `;
+
+                assert.throws(() => convertMDSLToJSON(mdslDefinition), Error, "unterminated string literal");
+            });
         });
 
         describe("an invalid node argument is defined for", () => {
@@ -225,8 +258,9 @@ describe("The MDSLDefinitionParser class has a convertMDSLToJSON function which 
         assert.deepEqual(convertMDSLToJSON(mdslDefinition), expectedOutputDefinition);
     });
 
-    it("handles single and multi line comments", () => {
-        const mdslDefinition = `
+    describe("handles comments", () => {
+        it("that are single or multi line", () => {
+            const mdslDefinition = `
             /* This is the root */
             root {
                 /* Run this selector while we are hungry */
@@ -262,103 +296,307 @@ describe("The MDSLDefinitionParser class has a convertMDSLToJSON function which 
             }
         `;
 
-        const expectedOutputDefinition: RootNodeDefinition[] = [
-            {
-                type: "root",
-                child: {
-                    type: "selector",
-                    while: {
-                        call: "IsHungry",
-                        args: [],
-                        succeedOnAbort: false
-                    },
-                    children: [
-                        {
-                            type: "sequence",
-                            children: [
-                                {
-                                    type: "condition",
-                                    call: "HasDollars",
-                                    args: [15]
-                                },
-                                {
-                                    type: "action",
-                                    call: "OrderFood",
-                                    args: ["Pizza"],
-                                    entry: {
-                                        call: "PlayMusic",
-                                        args: ["pizza-song"]
-                                    }
-                                }
-                            ]
-                        },
-                        {
-                            type: "sequence",
-                            children: [
-                                {
-                                    type: "condition",
-                                    call: "HasIngredient",
-                                    args: ["Steak"]
-                                },
-                                {
-                                    type: "condition",
-                                    call: "HasIngredient",
-                                    args: ["Lobster"]
-                                },
-                                {
-                                    type: "action",
-                                    call: "CookFood",
-                                    args: ["Surf 'n' Turf"]
-                                }
-                            ]
-                        },
-                        {
-                            type: "sequence",
-                            children: [
-                                {
-                                    type: "condition",
-                                    call: "HasIngredient",
-                                    args: ["Egg"]
-                                },
-                                {
-                                    type: "branch",
-                                    ref: "CookEggs"
-                                }
-                            ]
-                        },
-                        {
-                            type: "sequence",
-                            children: [
-                                {
-                                    type: "condition",
-                                    call: "HasIngredient",
-                                    args: ["Oats"]
-                                },
-                                {
-                                    type: "action",
-                                    call: "CookFood",
-                                    args: ["Gruel"]
-                                }
-                            ]
-                        },
-                        {
-                            type: "action",
-                            call: "Starve",
+            const expectedOutputDefinition: RootNodeDefinition[] = [
+                {
+                    type: "root",
+                    child: {
+                        type: "selector",
+                        while: {
+                            call: "IsHungry",
                             args: [],
-                            entry: {
-                                call: "OnStarveEntry",
-                                args: []
+                            succeedOnAbort: false
+                        },
+                        children: [
+                            {
+                                type: "sequence",
+                                children: [
+                                    {
+                                        type: "condition",
+                                        call: "HasDollars",
+                                        args: [15]
+                                    },
+                                    {
+                                        type: "action",
+                                        call: "OrderFood",
+                                        args: ["Pizza"],
+                                        entry: {
+                                            call: "PlayMusic",
+                                            args: ["pizza-song"]
+                                        }
+                                    }
+                                ]
                             },
-                            exit: {
-                                call: "OnStarveExit",
-                                args: []
+                            {
+                                type: "sequence",
+                                children: [
+                                    {
+                                        type: "condition",
+                                        call: "HasIngredient",
+                                        args: ["Steak"]
+                                    },
+                                    {
+                                        type: "condition",
+                                        call: "HasIngredient",
+                                        args: ["Lobster"]
+                                    },
+                                    {
+                                        type: "action",
+                                        call: "CookFood",
+                                        args: ["Surf 'n' Turf"]
+                                    }
+                                ]
+                            },
+                            {
+                                type: "sequence",
+                                children: [
+                                    {
+                                        type: "condition",
+                                        call: "HasIngredient",
+                                        args: ["Egg"]
+                                    },
+                                    {
+                                        type: "branch",
+                                        ref: "CookEggs"
+                                    }
+                                ]
+                            },
+                            {
+                                type: "sequence",
+                                children: [
+                                    {
+                                        type: "condition",
+                                        call: "HasIngredient",
+                                        args: ["Oats"]
+                                    },
+                                    {
+                                        type: "action",
+                                        call: "CookFood",
+                                        args: ["Gruel"]
+                                    }
+                                ]
+                            },
+                            {
+                                type: "action",
+                                call: "Starve",
+                                args: [],
+                                entry: {
+                                    call: "OnStarveEntry",
+                                    args: []
+                                },
+                                exit: {
+                                    call: "OnStarveExit",
+                                    args: []
+                                }
                             }
-                        }
-                    ]
+                        ]
+                    }
                 }
-            }
-        ];
+            ];
 
-        assert.deepEqual(convertMDSLToJSON(mdslDefinition), expectedOutputDefinition);
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), expectedOutputDefinition);
+        });
+
+        it("in definitions with Windows line endings", () => {
+            const mdslDefinition = [
+                "/*",
+                "    This comment spans",
+                "    multiple lines",
+                "*/",
+                "root {",
+                '    action [Say, "hello"]',
+                "}"
+            ].join("\r\n");
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ["hello"]));
+        });
+
+        it("that are empty", () => {
+            const mdslDefinition = "root { /**/ action [Say] }";
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that contain asterisks and forward slashes", () => {
+            const mdslDefinition = "root { /* a * b / c ** d // e */ action [Say] }";
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that start and end with multiple asterisks", () => {
+            const mdslDefinition = `
+                /*** header ***/
+                root {
+                    /** doc **/
+                    action [Say]
+                }
+            `;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that contain a comment opener by ending at the first terminator", () => {
+            const mdslDefinition = "root { /* outer /* inner */ action [Say] }";
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that contain unbalanced brackets, braces and parentheses", () => {
+            const mdslDefinition = "root { /* { [ ( */ action [Say] /* ) ] } */ }";
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that contain unmatched double quotes", () => {
+            const mdslDefinition = `
+                /* This comment has an unmatched " quote */
+                root {
+                    action [Say, "hello"] /* So does " this one */
+                }
+            `;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ["hello"]));
+        });
+
+        it("that contain string literals", () => {
+            const mdslDefinition = `/* "first" "second" */ root { action [Say, "third"] }`;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ["third"]));
+        });
+
+        it("that contain escaped double quotes", () => {
+            const mdslDefinition = `/* she said \\"hi\\" and \\" */ root { action [Say] }`;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that contain MDSL", () => {
+            const mdslDefinition = `
+                root {
+                    sequence {
+                        /* action [Hidden, "x"] } */
+                        action [Say, "y"]
+                    }
+                }
+            `;
+
+            const expectedOutputDefinition: RootNodeDefinition[] = [
+                {
+                    type: "root",
+                    child: {
+                        type: "sequence",
+                        children: [
+                            {
+                                type: "action",
+                                call: "Say",
+                                args: ["y"]
+                            }
+                        ]
+                    }
+                }
+            ];
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), expectedOutputDefinition);
+        });
+
+        it("that look like string literal placeholders", () => {
+            const mdslDefinition = `/* @@0@@ */ root { action [Say, "real"] }`;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ["real"]));
+        });
+
+        it("that directly follow each other", () => {
+            const mdslDefinition = "root { /*a*//*b*//*c*/ action [Say] }";
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say"));
+        });
+
+        it("that are placed between tokens without whitespace", () => {
+            const mdslDefinition = `root{/*a*/action/*b*/[Say,/*c*/"hello"/*d*/]/*e*/}`;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ["hello"]));
+        });
+
+        it("that are placed inside argument lists and between attributes", () => {
+            const mdslDefinition = `
+                root {
+                    action [Say, /* greeting */ "hello"] entry(OnEntry) /* between */ exit(OnExit)
+                }
+            `;
+
+            const expectedOutputDefinition: RootNodeDefinition[] = [
+                {
+                    type: "root",
+                    child: {
+                        type: "action",
+                        call: "Say",
+                        args: ["hello"],
+                        entry: {
+                            call: "OnEntry",
+                            args: []
+                        },
+                        exit: {
+                            call: "OnExit",
+                            args: []
+                        }
+                    }
+                }
+            ];
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), expectedOutputDefinition);
+        });
+
+        it("that are inside string arguments by treating them as part of the string", () => {
+            const mdslDefinition = `
+                root {
+                    sequence {
+                        action [Say, "see /* this */ here"]
+                        action [Say, "http://x/*y*/z"]
+                        action [Say, "a", "b /* c", "d */ e"]
+                    }
+                }
+            `;
+
+            const expectedOutputDefinition: RootNodeDefinition[] = [
+                {
+                    type: "root",
+                    child: {
+                        type: "sequence",
+                        children: [
+                            {
+                                type: "action",
+                                call: "Say",
+                                args: ["see /* this */ here"]
+                            },
+                            {
+                                type: "action",
+                                call: "Say",
+                                args: ["http://x/*y*/z"]
+                            },
+                            {
+                                type: "action",
+                                call: "Say",
+                                args: ["a", "b /* c", "d */ e"]
+                            }
+                        ]
+                    }
+                }
+            ];
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), expectedOutputDefinition);
+        });
+    });
+
+    describe("handles escaped double quotes in string arguments", () => {
+        it("with a single escaped double quote", () => {
+            const mdslDefinition = `root { action [Say, "he said \\"hi\\""] }`;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ['he said "hi"']));
+        });
+
+        it("with multiple escaped double quotes", () => {
+            const mdslDefinition = `root { action [Say, "a \\"b\\" c \\"d\\""] }`;
+
+            assert.deepEqual(convertMDSLToJSON(mdslDefinition), createActionDefinition("Say", ['a "b" c "d"']));
+        });
     });
 });
