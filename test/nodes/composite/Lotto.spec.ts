@@ -179,6 +179,70 @@ describe("A Lotto node", () => {
                     );
                 });
             });
+
+            describe("are all zero", () => {
+                it("(MDSL)", () => {
+                    const definition = "root { lotto [0,0] { action [SomeAction] action [SomeOtherAction] } }";
+                    assert.throws(
+                        () => new BehaviourTree(definition, {}),
+                        Error,
+                        "invalid definition: expected at least one weight argument greater than zero for lotto node"
+                    );
+                });
+
+                it("(JSON)", () => {
+                    const definition: RootNodeDefinition = {
+                        type: "root",
+                        child: {
+                            type: "lotto",
+                            weights: [0, 0],
+                            children: [
+                                {
+                                    type: "action",
+                                    call: "SomeAction"
+                                },
+                                {
+                                    type: "action",
+                                    call: "SomeOtherAction"
+                                }
+                            ]
+                        }
+                    };
+                    assert.throws(
+                        () => new BehaviourTree(definition, {}),
+                        Error,
+                        "invalid definition: expected at least one weight value greater than zero for 'weights' property if defined for lotto node at depth '1'"
+                    );
+                });
+            });
+        });
+
+        describe("will not error if some weights are zero but at least one is greater than zero", () => {
+            it("(MDSL)", () => {
+                const definition = "root { lotto [0,1] { action [SomeAction] action [SomeOtherAction] } }";
+                assert.doesNotThrow(() => new BehaviourTree(definition, {}), Error);
+            });
+
+            it("(JSON)", () => {
+                const definition: RootNodeDefinition = {
+                    type: "root",
+                    child: {
+                        type: "lotto",
+                        weights: [0, 1],
+                        children: [
+                            {
+                                type: "action",
+                                call: "SomeAction"
+                            },
+                            {
+                                type: "action",
+                                call: "SomeOtherAction"
+                            }
+                        ]
+                    }
+                };
+                assert.doesNotThrow(() => new BehaviourTree(definition, {}), Error);
+            });
         });
     });
 

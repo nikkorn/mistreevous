@@ -44,12 +44,18 @@ export default class Lotto extends Composite {
             const lottoDraw = createLotto<Node>({
                 // Hook up the optional 'random' behaviour tree function option to the one used by 'lotto-draw'.
                 random: this.options.random,
-                // Pass in each child node as a participant in the lotto draw with their respective ticket count.
-                participants: this.children.map((child, index) => [child, this.weights?.[index] || 1])
+                // Pass in each child node as a participant in the lotto draw with their respective ticket count, only including those with a positive ticket count.
+                participants: this.children
+                    .map((child, index): [Node, number] => [child, this.weights?.[index] ?? 1])
+                    .filter(([, ticketCount]) => ticketCount > 0)
             });
 
-            // Randomly pick a child based on ticket weighting, this will become the active child for this composite node.
-            this.selectedChild = lottoDraw.draw() || undefined;
+            try {
+                // Randomly pick a child based on ticket weighting, this will become the active child for this composite node.
+                this.selectedChild = lottoDraw.draw() ?? undefined;
+            } catch (error) {
+                throw new Error("error picking active lotto child node", { cause: error });
+            }
         }
 
         // If something went wrong and we don't have an active child then we should throw an error.
