@@ -857,6 +857,13 @@ function validateLottoNode(definition: any, depth: number): void {
                 `expected an array of positive integer weight values with a length matching the number of child nodes for 'weights' property if defined for lotto node at depth '${depth}'`
             );
         }
+
+        // At least one weight must be greater than zero, otherwise there is no valid winner.
+        if (definition.weights.every((value: number) => value === 0)) {
+            throw new Error(
+                `expected at least one weight value greater than zero for 'weights' property if defined for lotto node at depth '${depth}'`
+            );
+        }
     }
 
     // Validate the node attributes.

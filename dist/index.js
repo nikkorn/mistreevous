@@ -6,11 +6,7 @@ var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __commonJS = (cb, mod) => function __require() {
-  try {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-  } catch (e) {
-    throw mod = 0, e;
-  }
+  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
 };
 var __export = (target, all) => {
   for (var name in all)
@@ -42,7 +38,7 @@ var require_Participant = __commonJS({
     exports2.Participant = void 0;
     var Participant = (
       /** @class */
-      (function() {
+      function() {
         function Participant2(participant, tickets) {
           if (tickets === void 0) {
             tickets = 1;
@@ -70,7 +66,7 @@ var require_Participant = __commonJS({
           configurable: true
         });
         return Participant2;
-      })()
+      }()
     );
     exports2.Participant = Participant;
   }
@@ -103,7 +99,7 @@ var require_Lotto = __commonJS({
     var Utilities_1 = require_Utilities();
     var Lotto2 = (
       /** @class */
-      (function() {
+      function() {
         function Lotto3(customRandom) {
           this._participants = [];
           this._customRandom = customRandom;
@@ -207,7 +203,7 @@ var require_Lotto = __commonJS({
           return result;
         };
         return Lotto3;
-      })()
+      }()
     );
     exports2.Lotto = Lotto2;
   }
@@ -937,6 +933,9 @@ function validatePoppedNode(definition) {
           "expected a number of weight arguments matching the number of child nodes for lotto node"
         );
       }
+      if (definition.weights.every((value) => value === 0)) {
+        throw new Error("expected at least one weight argument greater than zero for lotto node");
+      }
     }
   }
 }
@@ -1403,6 +1402,11 @@ function validateLottoNode(definition, depth) {
         `expected an array of positive integer weight values with a length matching the number of child nodes for 'weights' property if defined for lotto node at depth '${depth}'`
       );
     }
+    if (definition.weights.every((value) => value === 0)) {
+      throw new Error(
+        `expected at least one weight value greater than zero for 'weights' property if defined for lotto node at depth '${depth}'`
+      );
+    }
   }
   validateNodeAttributes(definition, depth);
   definition.children.forEach((child) => validateNode(child, depth + 1));
@@ -1422,8 +1426,6 @@ var GuardUnsatisifedException = class extends Error {
     this.source = source;
     this.guard = guard;
   }
-  source;
-  guard;
   /**
    * Gets whether the specified node is the node at which a guard condition failed.
    * @param node The node to check against the source node.
@@ -1442,7 +1444,6 @@ var GuardPath = class {
   constructor(nodes) {
     this.nodes = nodes;
   }
-  nodes;
   /**
    * Evaluate guard conditions for all guards in the tree path, moving outwards from the root.
    * @param agent The agent, required for guard evaluation.
@@ -1486,8 +1487,6 @@ var Node = class {
       until: attributes.find(({ type: type2 }) => type2 === "until")
     };
   }
-  type;
-  options;
   /**
    * The node unique identifier.
    */
@@ -1639,7 +1638,6 @@ var Composite = class extends Node {
     super(type, attributes, options);
     this.children = children;
   }
-  children;
   /**
    * Gets the children of this node.
    */
@@ -1800,7 +1798,6 @@ var Selector = class extends Composite {
     super("selector", attributes, options, children);
     this.children = children;
   }
-  children;
   /**
    * Called when the node is being updated.
    * @param agent The agent.
@@ -1846,7 +1843,6 @@ var Sequence = class extends Composite {
     super("sequence", attributes, options, children);
     this.children = children;
   }
-  children;
   /**
    * Called when the node is being updated.
    * @param agent The agent.
@@ -1894,7 +1890,6 @@ var Lotto = class extends Composite {
     super("lotto", attributes, options, children);
     this.weights = weights;
   }
-  weights;
   /**
    * The child node selected to be the active one.
    */
@@ -1908,10 +1903,14 @@ var Lotto = class extends Composite {
       const lottoDraw = (0, import_lotto_draw.default)({
         // Hook up the optional 'random' behaviour tree function option to the one used by 'lotto-draw'.
         random: this.options.random,
-        // Pass in each child node as a participant in the lotto draw with their respective ticket count.
-        participants: this.children.map((child, index) => [child, this.weights?.[index] || 1])
+        // Pass in each child node as a participant in the lotto draw with their respective ticket count, only including those with a positive ticket count.
+        participants: this.children.map((child, index) => [child, this.weights?.[index] ?? 1]).filter(([, ticketCount]) => ticketCount > 0)
       });
-      this.selectedChild = lottoDraw.draw() || void 0;
+      try {
+        this.selectedChild = lottoDraw.draw() ?? void 0;
+      } catch (error) {
+        throw new Error("error picking active lotto child node", { cause: error });
+      }
     }
     if (!this.selectedChild) {
       throw new Error("failed to update lotto node as it has no active child");
@@ -1939,7 +1938,6 @@ var Decorator = class extends Node {
     super(type, attributes, options);
     this.child = child;
   }
-  child;
   /**
    * Gets the children of this node.
    */
@@ -2065,9 +2063,6 @@ var Repeat = class extends Decorator {
     this.iterationsMin = iterationsMin;
     this.iterationsMax = iterationsMax;
   }
-  iterations;
-  iterationsMin;
-  iterationsMax;
   /**
    * The number of target iterations to make.
    */
@@ -2165,9 +2160,6 @@ var Retry = class extends Decorator {
     this.attemptsMin = attemptsMin;
     this.attemptsMax = attemptsMax;
   }
-  attempts;
-  attemptsMin;
-  attemptsMax;
   /**
    * The number of target attempts to make.
    */
@@ -2324,8 +2316,6 @@ var Action = class extends Leaf {
     this.actionName = actionName;
     this.actionArguments = actionArguments;
   }
-  actionName;
-  actionArguments;
   /**
    * Whether there is a pending update promise.
    */
@@ -2472,8 +2462,6 @@ var Condition = class extends Leaf {
     this.conditionName = conditionName;
     this.conditionArguments = conditionArguments;
   }
-  conditionName;
-  conditionArguments;
   /**
    * Called when the node is being updated.
    * @param agent The agent.
@@ -2551,9 +2539,6 @@ var Wait = class extends Leaf {
     this.durationMin = durationMin;
     this.durationMax = durationMax;
   }
-  duration;
-  durationMin;
-  durationMax;
   /**
    * The time in milliseconds at which this node was first updated.
    */
@@ -2626,8 +2611,6 @@ var Attribute = class {
     this.type = type;
     this.args = args;
   }
-  type;
-  args;
 };
 
 // src/attributes/guards/Guard.ts
@@ -2641,7 +2624,6 @@ var Guard = class extends Attribute {
     super(type, definition.args ?? []);
     this.definition = definition;
   }
-  definition;
   /**
    * Gets the name of the condition function that determines whether the guard is satisfied.
    */
@@ -2758,7 +2740,6 @@ var Callback = class extends Attribute {
     super(type, args);
     this.functionName = functionName;
   }
-  functionName;
   /**
    * Gets the name of the agent function to call.
    */
@@ -2850,7 +2831,7 @@ var Exit = class extends Callback {
 };
 
 // src/BehaviourTreeBuilder.ts
-var MAIN_ROOT_NODE_KEY = /* @__PURE__ */ Symbol("__root__");
+var MAIN_ROOT_NODE_KEY = Symbol("__root__");
 function buildRootNode(definition, options) {
   const rootNodeDefinitionMap = createRootNodeDefinitionMap(definition);
   validateBranchSubtreeLinks(
@@ -3056,8 +3037,6 @@ var BehaviourTree = class {
       throw new Error(`error building tree: ${exception.message}`);
     }
   }
-  agent;
-  options;
   /**
    * The main root tree node.
    */

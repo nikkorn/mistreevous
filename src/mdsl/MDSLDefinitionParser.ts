@@ -801,6 +801,11 @@ function validatePoppedNode(definition: AnyNodeDefinition): void {
                     "expected a number of weight arguments matching the number of child nodes for lotto node"
                 );
             }
+
+            // At least one weight must be greater than zero, otherwise there is no valid winner.
+            if (definition.weights.every((value) => value === 0)) {
+                throw new Error("expected at least one weight argument greater than zero for lotto node");
+            }
         }
     }
 }
