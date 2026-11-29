@@ -7,7 +7,11 @@ var mistreevous = (() => {
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __commonJS = (cb, mod) => function __require() {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    try {
+      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    } catch (e) {
+      throw mod = 0, e;
+    }
   };
   var __export = (target, all) => {
     for (var name in all)
@@ -39,7 +43,7 @@ var mistreevous = (() => {
       exports.Participant = void 0;
       var Participant = (
         /** @class */
-        function() {
+        (function() {
           function Participant2(participant, tickets) {
             if (tickets === void 0) {
               tickets = 1;
@@ -67,7 +71,7 @@ var mistreevous = (() => {
             configurable: true
           });
           return Participant2;
-        }()
+        })()
       );
       exports.Participant = Participant;
     }
@@ -100,7 +104,7 @@ var mistreevous = (() => {
       var Utilities_1 = require_Utilities();
       var Lotto2 = (
         /** @class */
-        function() {
+        (function() {
           function Lotto3(customRandom) {
             this._participants = [];
             this._customRandom = customRandom;
@@ -204,7 +208,7 @@ var mistreevous = (() => {
             return result;
           };
           return Lotto3;
-        }()
+        })()
       );
       exports.Lotto = Lotto2;
     }
@@ -420,7 +424,6 @@ var mistreevous = (() => {
     return popped;
   }
   function tokenise(definition) {
-    definition = definition.replace(/\/\*(.|\n)*?\*\//g, "");
     const { placeholders, processedDefinition } = substituteStringLiterals(definition);
     definition = processedDefinition.replace(/\(/g, " ( ");
     definition = definition.replace(/\)/g, " ) ");
@@ -438,7 +441,10 @@ var mistreevous = (() => {
   }
   function substituteStringLiterals(definition) {
     const placeholders = {};
-    const processedDefinition = definition.replace(/"(\\.|[^"\\])*"/g, (match) => {
+    const processedDefinition = definition.replace(/"(\\.|[^"\\])*"|\/\*[\s\S]*?\*\//g, (match) => {
+      if (match.startsWith("/*")) {
+        return "";
+      }
       const strippedMatch = match.substring(1, match.length - 1);
       let placeholder = Object.keys(placeholders).find((key) => placeholders[key] === strippedMatch);
       if (!placeholder) {
@@ -447,6 +453,9 @@ var mistreevous = (() => {
       }
       return placeholder;
     });
+    if (processedDefinition.includes('"')) {
+      throw new Error("unterminated string literal");
+    }
     return { placeholders, processedDefinition };
   }
 
@@ -497,7 +506,7 @@ var mistreevous = (() => {
     }
     if (token.match(/^@@\d+@@$/g)) {
       return {
-        value: stringArgumentPlaceholders[token].replace('\\"', '"'),
+        value: stringArgumentPlaceholders[token].replace(/\\"/g, '"'),
         type: "string"
       };
     }
@@ -1413,6 +1422,8 @@ var mistreevous = (() => {
       this.source = source;
       this.guard = guard;
     }
+    source;
+    guard;
     /**
      * Gets whether the specified node is the node at which a guard condition failed.
      * @param node The node to check against the source node.
@@ -1431,6 +1442,7 @@ var mistreevous = (() => {
     constructor(nodes) {
       this.nodes = nodes;
     }
+    nodes;
     /**
      * Evaluate guard conditions for all guards in the tree path, moving outwards from the root.
      * @param agent The agent, required for guard evaluation.
@@ -1474,6 +1486,8 @@ var mistreevous = (() => {
         until: attributes.find(({ type: type2 }) => type2 === "until")
       };
     }
+    type;
+    options;
     /**
      * The node unique identifier.
      */
@@ -1625,6 +1639,7 @@ var mistreevous = (() => {
       super(type, attributes, options);
       this.children = children;
     }
+    children;
     /**
      * Gets the children of this node.
      */
@@ -1785,6 +1800,7 @@ var mistreevous = (() => {
       super("selector", attributes, options, children);
       this.children = children;
     }
+    children;
     /**
      * Called when the node is being updated.
      * @param agent The agent.
@@ -1830,6 +1846,7 @@ var mistreevous = (() => {
       super("sequence", attributes, options, children);
       this.children = children;
     }
+    children;
     /**
      * Called when the node is being updated.
      * @param agent The agent.
@@ -1877,6 +1894,7 @@ var mistreevous = (() => {
       super("lotto", attributes, options, children);
       this.weights = weights;
     }
+    weights;
     /**
      * The child node selected to be the active one.
      */
@@ -1921,6 +1939,7 @@ var mistreevous = (() => {
       super(type, attributes, options);
       this.child = child;
     }
+    child;
     /**
      * Gets the children of this node.
      */
@@ -2046,6 +2065,9 @@ var mistreevous = (() => {
       this.iterationsMin = iterationsMin;
       this.iterationsMax = iterationsMax;
     }
+    iterations;
+    iterationsMin;
+    iterationsMax;
     /**
      * The number of target iterations to make.
      */
@@ -2143,6 +2165,9 @@ var mistreevous = (() => {
       this.attemptsMin = attemptsMin;
       this.attemptsMax = attemptsMax;
     }
+    attempts;
+    attemptsMin;
+    attemptsMax;
     /**
      * The number of target attempts to make.
      */
@@ -2299,6 +2324,8 @@ var mistreevous = (() => {
       this.actionName = actionName;
       this.actionArguments = actionArguments;
     }
+    actionName;
+    actionArguments;
     /**
      * Whether there is a pending update promise.
      */
@@ -2445,6 +2472,8 @@ var mistreevous = (() => {
       this.conditionName = conditionName;
       this.conditionArguments = conditionArguments;
     }
+    conditionName;
+    conditionArguments;
     /**
      * Called when the node is being updated.
      * @param agent The agent.
@@ -2522,6 +2551,9 @@ var mistreevous = (() => {
       this.durationMin = durationMin;
       this.durationMax = durationMax;
     }
+    duration;
+    durationMin;
+    durationMax;
     /**
      * The time in milliseconds at which this node was first updated.
      */
@@ -2594,6 +2626,8 @@ var mistreevous = (() => {
       this.type = type;
       this.args = args;
     }
+    type;
+    args;
   };
 
   // src/attributes/guards/Guard.ts
@@ -2607,6 +2641,7 @@ var mistreevous = (() => {
       super(type, definition.args ?? []);
       this.definition = definition;
     }
+    definition;
     /**
      * Gets the name of the condition function that determines whether the guard is satisfied.
      */
@@ -2723,6 +2758,7 @@ var mistreevous = (() => {
       super(type, args);
       this.functionName = functionName;
     }
+    functionName;
     /**
      * Gets the name of the agent function to call.
      */
@@ -2814,7 +2850,7 @@ var mistreevous = (() => {
   };
 
   // src/BehaviourTreeBuilder.ts
-  var MAIN_ROOT_NODE_KEY = Symbol("__root__");
+  var MAIN_ROOT_NODE_KEY = /* @__PURE__ */ Symbol("__root__");
   function buildRootNode(definition, options) {
     const rootNodeDefinitionMap = createRootNodeDefinitionMap(definition);
     validateBranchSubtreeLinks(
@@ -3020,6 +3056,8 @@ var mistreevous = (() => {
         throw new Error(`error building tree: ${exception.message}`);
       }
     }
+    agent;
+    options;
     /**
      * The main root tree node.
      */

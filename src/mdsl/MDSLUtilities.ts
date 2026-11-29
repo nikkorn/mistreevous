@@ -57,10 +57,7 @@ export function popAndCheck(tokens: string[], expected?: string | string[]): str
  * @returns An object representing the result of tokenising the MDSL definition.
  */
 export function tokenise(definition: string): TokeniseResult {
-    // Clean the definition by removing any comments.
-    definition = definition.replace(/\/\*(.|\n)*?\*\//g, "");
-
-    // Swap out any node/attribute argument string literals with a placeholder and get a mapping of placeholders to original values as well as the processed definition.
+    // Remove any comments and swap out any node/attribute argument string literals with a placeholder, getting a mapping of placeholders to original values as well as the processed definition.
     const { placeholders, processedDefinition } = substituteStringLiterals(definition);
 
     // Add some space around various important characters so that they can be plucked out easier as individual tokens.
@@ -81,7 +78,8 @@ export function tokenise(definition: string): TokeniseResult {
 }
 
 /**
- * Swaps out any node/attribute argument string literals with placeholders.
+ * Removes any comments and swaps out any node/attribute argument string literals with placeholders.
+ * This is done in a single pass so that comment syntax within a string literal and quotes within a comment are not misinterpreted.
  * @param definition The definition.
  * @returns An object containing a mapping of placeholders to original string values as well as the processed definition string.
  */
@@ -92,8 +90,14 @@ function substituteStringLiterals(definition: string): {
     // Create an object to hold the mapping of placeholders to original string values.
     const placeholders: StringLiteralPlaceholders = {};
 
-    // Replace any string literals wrapped with double quotes in our definition with placeholders to be processed later.
-    const processedDefinition = definition.replace(/"(\\.|[^"\\])*"/g, (match) => {
+    // Replace any string literals wrapped with double quotes in our definition with placeholders to be processed later, and remove any comments.
+    // Whichever of the two we come across first wins, so a comment opener inside a string literal is left alone, as is a quote inside a comment.
+    const processedDefinition = definition.replace(/"(\\.|[^"\\])*"|\/\*[\s\S]*?\*\//g, (match) => {
+        // If we matched a comment then we can just remove it.
+        if (match.startsWith("/*")) {
+            return "";
+        }
+
         const strippedMatch = match.substring(1, match.length - 1);
         let placeholder = Object.keys(placeholders).find((key) => placeholders[key] === strippedMatch);
 
@@ -105,6 +109,11 @@ function substituteStringLiterals(definition: string): {
 
         return placeholder;
     });
+
+    // Any double quote left over must be the start of a string literal that was never closed.
+    if (processedDefinition.includes('"')) {
+        throw new Error("unterminated string literal");
+    }
 
     return { placeholders, processedDefinition };
 }
