@@ -314,6 +314,60 @@ describe("An Action node", () => {
                             }, 0);
                         });
                     });
+
+                    describe("returns a promise that resolves with an invalid value", () => {
+                        it("(MDSL)", (done) => {
+                            const definition = "root { action [doAction] }";
+                            const result: Promise<any> = new Promise((resolve) => resolve(State.RUNNING));
+                            const agent = { doAction: () => result };
+                            const tree = new BehaviourTree(definition, agent);
+
+                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.READY);
+
+                            tree.step();
+
+                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                            setTimeout(() => {
+                                assert.throws(
+                                    () => tree.step(),
+                                    Error,
+                                    "error stepping tree: action node promise resolved with an invalid value, expected a State.SUCCEEDED or State.FAILED value to be returned"
+                                );
+
+                                done();
+                            }, 0);
+                        });
+
+                        it("(JSON)", (done) => {
+                            const definition: RootNodeDefinition = {
+                                type: "root",
+                                child: {
+                                    type: "action",
+                                    call: "doAction"
+                                }
+                            };
+                            const result: Promise<any> = new Promise((resolve) => resolve(State.RUNNING));
+                            const agent = { doAction: () => result };
+                            const tree = new BehaviourTree(definition, agent);
+
+                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.READY);
+
+                            tree.step();
+
+                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                            setTimeout(() => {
+                                assert.throws(
+                                    () => tree.step(),
+                                    Error,
+                                    "error stepping tree: action node promise resolved with an invalid value, expected a State.SUCCEEDED or State.FAILED value to be returned"
+                                );
+
+                                done();
+                            }, 0);
+                        });
+                    });
                 });
             });
 
@@ -463,55 +517,330 @@ describe("An Action node", () => {
                         });
                     });
 
-                    describe("the function returns a promise to return a value of State.SUCCEEDED or State.FAILED", () => {
-                        it("(MDSL)", (done) => {
-                            const definition = "root { action [doAction] }";
+                    describe("the function returns a promise", () => {
+                        // Creates an agent whose action function returns a new promise each time it is called, along with
+                        // the functions needed to settle each of those promises at a time of our choosing.
+                        const createAgent = () => {
+                            const resolvers: Array<(state: State.SUCCEEDED | State.FAILED) => void> = [];
+                            const rejecters: Array<(reason: unknown) => void> = [];
 
-                            const result: Promise<State.SUCCEEDED> = new Promise((resolve) => resolve(State.SUCCEEDED));
-                            const agent = { doAction: () => result };
-                            const tree = new BehaviourTree(definition, agent);
+                            return {
+                                resolvers,
+                                rejecters,
+                                doAction: () =>
+                                    new Promise<State.SUCCEEDED | State.FAILED>((resolve, reject) => {
+                                        resolvers.push(resolve);
+                                        rejecters.push(reject);
+                                    })
+                            };
+                        };
 
-                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.READY);
+                        describe("to return a value of State.SUCCEEDED or State.FAILED", () => {
+                            it("(MDSL)", (done) => {
+                                const definition = "root { action [doAction] }";
 
-                            tree.step();
+                                const result: Promise<State.SUCCEEDED> = new Promise((resolve) =>
+                                    resolve(State.SUCCEEDED)
+                                );
+                                const agent = { doAction: () => result };
+                                const tree = new BehaviourTree(definition, agent);
 
-                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.READY);
 
-                            setTimeout(() => {
                                 tree.step();
 
-                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.SUCCEEDED);
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
 
-                                done();
-                            }, 0);
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.SUCCEEDED);
+
+                                    done();
+                                }, 0);
+                            });
+
+                            it("(JSON)", (done) => {
+                                const definition: RootNodeDefinition = {
+                                    type: "root",
+                                    child: {
+                                        type: "action",
+                                        call: "doAction"
+                                    }
+                                };
+
+                                const result: Promise<State.SUCCEEDED> = new Promise((resolve) =>
+                                    resolve(State.SUCCEEDED)
+                                );
+                                const agent = { doAction: () => result };
+                                const tree = new BehaviourTree(definition, agent);
+
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.READY);
+
+                                tree.step();
+
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.SUCCEEDED);
+
+                                    done();
+                                }, 0);
+                            });
                         });
 
-                        it("(JSON)", (done) => {
-                            const definition: RootNodeDefinition = {
-                                type: "root",
-                                child: {
-                                    type: "action",
-                                    call: "doAction"
-                                }
-                            };
+                        describe("that is still pending when the node is reset and a later run returns a new promise", () => {
+                            // The first promise resolving late should be ignored, as the node is now waiting on the second promise.
+                            it("(MDSL)", (done) => {
+                                const definition = "root { action [doAction] }";
+                                const agent = createAgent();
+                                const tree = new BehaviourTree(definition, agent);
 
-                            const result: Promise<State.SUCCEEDED> = new Promise((resolve) => resolve(State.SUCCEEDED));
-                            const agent = { doAction: () => result };
-                            const tree = new BehaviourTree(definition, agent);
-
-                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.READY);
-
-                            tree.step();
-
-                            assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
-
-                            setTimeout(() => {
+                                // Step the tree so that the action returns the first promise.
                                 tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
 
-                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.SUCCEEDED);
+                                // Reset the tree and step again so that the action returns a second promise.
+                                tree.reset();
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(agent.resolvers.length, 2);
 
-                                done();
-                            }, 0);
+                                // Resolve the first promise, which is no longer the one that the action is waiting on.
+                                agent.resolvers[0](State.SUCCEEDED);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    // The second promise is still pending so the action should still be running.
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                    done();
+                                }, 0);
+                            });
+
+                            it("(JSON)", (done) => {
+                                const definition: RootNodeDefinition = {
+                                    type: "root",
+                                    child: {
+                                        type: "action",
+                                        call: "doAction"
+                                    }
+                                };
+                                const agent = createAgent();
+                                const tree = new BehaviourTree(definition, agent);
+
+                                // Step the tree so that the action returns the first promise.
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                // Reset the tree and step again so that the action returns a second promise.
+                                tree.reset();
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(agent.resolvers.length, 2);
+
+                                // Resolve the first promise, which is no longer the one that the action is waiting on.
+                                agent.resolvers[0](State.SUCCEEDED);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    // The second promise is still pending so the action should still be running.
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                    done();
+                                }, 0);
+                            });
+                        });
+
+                        describe("that resolves with a value of State.FAILED", () => {
+                            it("(MDSL)", (done) => {
+                                const definition = "root { action [doAction] }";
+                                const agent = createAgent();
+                                const tree = new BehaviourTree(definition, agent);
+
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                agent.resolvers[0](State.FAILED);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.FAILED);
+
+                                    done();
+                                }, 0);
+                            });
+
+                            it("(JSON)", (done) => {
+                                const definition: RootNodeDefinition = {
+                                    type: "root",
+                                    child: {
+                                        type: "action",
+                                        call: "doAction"
+                                    }
+                                };
+                                const agent = createAgent();
+                                const tree = new BehaviourTree(definition, agent);
+
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                agent.resolvers[0](State.FAILED);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.FAILED);
+
+                                    done();
+                                }, 0);
+                            });
+                        });
+
+                        describe("that is rejected after the node is reset and a later run returns a new promise", () => {
+                            // The first promise rejecting late should be ignored, as the node is now waiting on the second promise.
+                            it("(MDSL)", (done) => {
+                                const definition = "root { action [doAction] }";
+                                const agent = createAgent();
+                                const tree = new BehaviourTree(definition, agent);
+
+                                // Step the tree so that the action returns the first promise.
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                // Reset the tree and step again so that the action returns a second promise.
+                                tree.reset();
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(agent.rejecters.length, 2);
+
+                                // Reject the first promise, which is no longer the one that the action is waiting on.
+                                agent.rejecters[0](new Error("some-error"));
+
+                                setTimeout(() => {
+                                    // The second promise is still pending so stepping should not throw.
+                                    assert.doesNotThrow(() => tree.step());
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                    done();
+                                }, 0);
+                            });
+
+                            it("(JSON)", (done) => {
+                                const definition: RootNodeDefinition = {
+                                    type: "root",
+                                    child: {
+                                        type: "action",
+                                        call: "doAction"
+                                    }
+                                };
+                                const agent = createAgent();
+                                const tree = new BehaviourTree(definition, agent);
+
+                                // Step the tree so that the action returns the first promise.
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                // Reset the tree and step again so that the action returns a second promise.
+                                tree.reset();
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(agent.rejecters.length, 2);
+
+                                // Reject the first promise, which is no longer the one that the action is waiting on.
+                                agent.rejecters[0](new Error("some-error"));
+
+                                setTimeout(() => {
+                                    // The second promise is still pending so stepping should not throw.
+                                    assert.doesNotThrow(() => tree.step());
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                    done();
+                                }, 0);
+                            });
+                        });
+
+                        describe("that is still pending when the node is aborted by a guard and a later run returns a new promise", () => {
+                            // The first promise resolving late should be ignored, as the node is now waiting on the second promise.
+                            it("(MDSL)", (done) => {
+                                const definition = "root { action [doAction] while(isActive) }";
+                                const agent = { ...createAgent(), active: true, isActive: () => agent.active };
+                                const tree = new BehaviourTree(definition, agent);
+
+                                // Step the tree so that the action returns the first promise.
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                // Make the guard fail so that the action is aborted.
+                                agent.active = false;
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.FAILED);
+
+                                // Make the guard pass and step again so that the action returns a second promise.
+                                agent.active = true;
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(agent.resolvers.length, 2);
+
+                                // Resolve the first promise, which is no longer the one that the action is waiting on.
+                                agent.resolvers[0](State.SUCCEEDED);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    // The second promise is still pending so the action should still be running.
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                    done();
+                                }, 0);
+                            });
+
+                            it("(JSON)", (done) => {
+                                const definition: RootNodeDefinition = {
+                                    type: "root",
+                                    child: {
+                                        type: "action",
+                                        call: "doAction",
+                                        while: {
+                                            call: "isActive"
+                                        }
+                                    }
+                                };
+                                const agent = { ...createAgent(), active: true, isActive: () => agent.active };
+                                const tree = new BehaviourTree(definition, agent);
+
+                                // Step the tree so that the action returns the first promise.
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                // Make the guard fail so that the action is aborted.
+                                agent.active = false;
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.FAILED);
+
+                                // Make the guard pass and step again so that the action returns a second promise.
+                                agent.active = true;
+                                tree.step();
+                                assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+                                assert.strictEqual(agent.resolvers.length, 2);
+
+                                // Resolve the first promise, which is no longer the one that the action is waiting on.
+                                agent.resolvers[0](State.SUCCEEDED);
+
+                                setTimeout(() => {
+                                    tree.step();
+
+                                    // The second promise is still pending so the action should still be running.
+                                    assert.strictEqual(findNode(tree, "action", "doAction").state, State.RUNNING);
+
+                                    done();
+                                }, 0);
+                            });
                         });
                     });
                 });
