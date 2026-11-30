@@ -2317,9 +2317,9 @@ var Action = class extends Leaf {
     this.actionArguments = actionArguments;
   }
   /**
-   * Whether there is a pending update promise.
+   * The update promise that this node is currently waiting on, if any.
    */
-  isUsingUpdatePromise = false;
+  updatePromise = null;
   /**
    * The finished state result of an update promise.
    */
@@ -2329,7 +2329,7 @@ var Action = class extends Leaf {
    * @param agent The agent.
    */
   onUpdate(agent) {
-    if (this.isUsingUpdatePromise) {
+    if (this.updatePromise) {
       if (!this.updatePromiseResult) {
         return;
       }
@@ -2363,9 +2363,10 @@ var Action = class extends Leaf {
       }
     }
     if (actionFunctionResult instanceof Promise) {
-      actionFunctionResult.then(
+      const updatePromise = actionFunctionResult;
+      updatePromise.then(
         (result) => {
-          if (!this.isUsingUpdatePromise) {
+          if (this.updatePromise !== updatePromise) {
             return;
           }
           this.updatePromiseResult = {
@@ -2374,7 +2375,7 @@ var Action = class extends Leaf {
           };
         },
         (reason) => {
-          if (!this.isUsingUpdatePromise) {
+          if (this.updatePromise !== updatePromise) {
             return;
           }
           this.updatePromiseResult = {
@@ -2384,7 +2385,7 @@ var Action = class extends Leaf {
         }
       );
       this.setState("mistreevous.running" /* RUNNING */);
-      this.isUsingUpdatePromise = true;
+      this.updatePromise = updatePromise;
     } else {
       this.validateUpdateResult(actionFunctionResult);
       this.setState(actionFunctionResult || "mistreevous.running" /* RUNNING */);
@@ -2399,7 +2400,7 @@ var Action = class extends Leaf {
    */
   reset = () => {
     this.setState("mistreevous.ready" /* READY */);
-    this.isUsingUpdatePromise = false;
+    this.updatePromise = null;
     this.updatePromiseResult = null;
   };
   /**

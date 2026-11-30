@@ -42,9 +42,9 @@ export default class Action extends Leaf {
     }
 
     /**
-     * Whether there is a pending update promise.
+     * The update promise that this node is currently waiting on, if any.
      */
-    private isUsingUpdatePromise = false;
+    private updatePromise: Promise<CompleteState> | null = null;
 
     /**
      * The finished state result of an update promise.
@@ -57,7 +57,7 @@ export default class Action extends Leaf {
      */
     protected onUpdate(agent: Agent): void {
         // If the result of this action depends on an update promise then there is nothing to do until it settles.
-        if (this.isUsingUpdatePromise) {
+        if (this.updatePromise) {
             // Are we still waiting for our update promise to settle?
             if (!this.updatePromiseResult) {
                 return;
@@ -112,10 +112,12 @@ export default class Action extends Leaf {
         }
 
         if (actionFunctionResult instanceof Promise) {
-            actionFunctionResult.then(
+            const updatePromise = actionFunctionResult;
+
+            updatePromise.then(
                 (result) => {
-                    // If 'isUpdatePromisePending' is not set then the promise was cleared as it was resolving, probably via an abort of reset.
-                    if (!this.isUsingUpdatePromise) {
+                    // If this is no longer the promise we are waiting on then it was cleared or replaced, probably via an abort or reset.
+                    if (this.updatePromise !== updatePromise) {
                         return;
                     }
 
@@ -126,8 +128,8 @@ export default class Action extends Leaf {
                     };
                 },
                 (reason) => {
-                    // If 'isUpdatePromisePending' is not set then the promise was cleared as it was resolving, probably via an abort or reset.
-                    if (!this.isUsingUpdatePromise) {
+                    // If this is no longer the promise we are waiting on then it was cleared or replaced, probably via an abort or reset.
+                    if (this.updatePromise !== updatePromise) {
                         return;
                     }
 
@@ -143,7 +145,7 @@ export default class Action extends Leaf {
             this.setState(State.RUNNING);
 
             // We are now waiting for the promise returned by the use to resolve before we know what state this node is in.
-            this.isUsingUpdatePromise = true;
+            this.updatePromise = updatePromise;
         } else {
             // Validate the returned value.
             this.validateUpdateResult(actionFunctionResult);
@@ -166,7 +168,7 @@ export default class Action extends Leaf {
         this.setState(State.READY);
 
         // There is no longer an update promise that we care about.
-        this.isUsingUpdatePromise = false;
+        this.updatePromise = null;
         this.updatePromiseResult = null;
     };
 

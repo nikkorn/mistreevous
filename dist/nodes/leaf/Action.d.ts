@@ -19,9 +19,9 @@ export default class Action extends Leaf {
      */
     constructor(attributes: Attribute[], options: BehaviourTreeOptions, actionName: string, actionArguments: any[]);
     /**
-     * Whether there is a pending update promise.
+     * The update promise that this node is currently waiting on, if any.
      */
-    private isUsingUpdatePromise;
+    private updatePromise;
     /**
      * The finished state result of an update promise.
      */
